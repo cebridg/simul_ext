@@ -50,6 +50,8 @@ int main(){
 	EXT_DATOS*             bloques    = (EXT_DATOS*) particion;
 	EXT_SIMPLE_SUPERBLOCK* sb         = (EXT_SIMPLE_SUPERBLOCK*) &bloques[0];
 	EXT_BYTE_MAPS*         mapas      = (EXT_BYTE_MAPS*) &bloques[1];
+	EXT_SIMPLE_INODE*      inodos     = ((EXT_BLQ_INODOS*) &bloques[2])->blq_inodos;
+	EXT_ENTRADA_DIR*       directorio = (EXT_ENTRADA_DIR*) &bloques[3];
 
 	int salir = 0;
 
@@ -76,6 +78,8 @@ int main(){
 				info(sb);
 			else if (strcmp(orden, "bytemaps") == 0)
 				bytemaps(mapas);
+			else if (strcmp(orden, "dir") == 0)
+				dir(directorio, inodos);
 			else {
 				// rename, remove, copy y salir cambian la particion: se guarda
 				if (strcmp(orden, "salir") == 0)
@@ -167,6 +171,16 @@ int comandoValido(char* orden, int nargs){
 	return 0;
 }
 
+// Devuelve la posicion del fichero en el directorio o -1 si no existe.
+// Las entradas libres tienen inodo FFFFH (su nombre es basura)
+int buscaFich(EXT_ENTRADA_DIR* directorio, char* nombre){
+
+	for (int i = 1; i < MAX_FICHEROS; i++)
+		if (directorio[i].dir_inodo != NULL_INODO && strcmp(directorio[i].dir_nfich, nombre) == 0)
+			return i;
+	return -1;
+}
+
 void info(EXT_SIMPLE_SUPERBLOCK* sb){
 
 	printf("Bloque %d Bytes\n", sb->s_block_size);
@@ -186,5 +200,19 @@ void bytemaps(EXT_BYTE_MAPS* mapas){
 	for (int i = 0; i < 25; i++)
 		printf("%d ", mapas->bmap_bloques[i]);
 	printf("\n");
+}
+
+void dir(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos){
+
+	for (int i = 1; i < MAX_FICHEROS; i++){
+		if (directorio[i].dir_inodo == NULL_INODO) continue;
+
+		EXT_SIMPLE_INODE* ino = &inodos[directorio[i].dir_inodo];
+		printf("%-16s tamaño:%-8d inodo:%-2d bloques:", directorio[i].dir_nfich,
+		       ino->size_fichero, directorio[i].dir_inodo);
+		for (int j = 0; j < MAX_NUMS_BLOQUE_INODO && ino->i_nbloque[j] != NULL_BLOQUE; j++)
+			printf(" %d", ino->i_nbloque[j]);
+		printf("\n");
+	}
 }
 
