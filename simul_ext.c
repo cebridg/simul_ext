@@ -82,7 +82,9 @@ int main(){
 				dir(directorio, inodos);
 			else {
 				// rename, remove, copy y salir cambian la particion: se guarda
-				if (strcmp(orden, "salir") == 0)
+				if (strcmp(orden, "rename") == 0)
+					renombrar(directorio, arg1, arg2);
+				else if (strcmp(orden, "salir") == 0)
 					salir = 1;
 				guardarParticion(particion);
 			}
@@ -214,5 +216,21 @@ void dir(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos){
 			printf(" %d", ino->i_nbloque[j]);
 		printf("\n");
 	}
+}
+
+void renombrar(EXT_ENTRADA_DIR* directorio, char* antiguo, char* nuevo){
+
+	int pos = buscaFich(directorio, antiguo);
+
+	if (pos == -1){
+		printf("ERROR: Fichero %s no encontrado\n", antiguo);
+		return;
+	}
+	if (buscaFich(directorio, nuevo) != -1){
+		printf("ERROR: El fichero %s ya existe\n", nuevo);
+		return;
+	}
+	strncpy(directorio[pos].dir_nfich, nuevo, LEN_NFICH - 1);
+	directorio[pos].dir_nfich[LEN_NFICH - 1] = '\0';
 }
 
