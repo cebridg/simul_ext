@@ -80,6 +80,8 @@ int main(){
 				bytemaps(mapas);
 			else if (strcmp(orden, "dir") == 0)
 				dir(directorio, inodos);
+			else if (strcmp(orden, "imprimir") == 0)
+				imprimir(directorio, inodos, bloques, arg1);
 			else {
 				// rename, remove, copy y salir cambian la particion: se guarda
 				if (strcmp(orden, "rename") == 0)
@@ -232,5 +234,20 @@ void renombrar(EXT_ENTRADA_DIR* directorio, char* antiguo, char* nuevo){
 	}
 	strncpy(directorio[pos].dir_nfich, nuevo, LEN_NFICH - 1);
 	directorio[pos].dir_nfich[LEN_NFICH - 1] = '\0';
+}
+
+// Recorre los bloques en el orden del inodo e imprime size_fichero letras
+void imprimir(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_DATOS* bloques, char* nombre){
+
+	int pos = buscaFich(directorio, nombre);
+
+	if (pos == -1){
+		printf("ERROR: Fichero %s no encontrado\n", nombre);
+		return;
+	}
+	EXT_SIMPLE_INODE* ino = &inodos[directorio[pos].dir_inodo];
+	for (int i = 0; i < ino->size_fichero; i++)
+		printf("%c", bloques[ino->i_nbloque[i / SIZE_BLOQUE]].dato[i % SIZE_BLOQUE]);
+	printf("\n");
 }
 
