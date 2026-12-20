@@ -86,6 +86,8 @@ int main(){
 				// rename, remove, copy y salir cambian la particion: se guarda
 				if (strcmp(orden, "rename") == 0)
 					renombrar(directorio, arg1, arg2);
+				else if (strcmp(orden, "remove") == 0)
+					borrar(directorio, inodos, mapas, sb, arg1);
 				else if (strcmp(orden, "salir") == 0)
 					salir = 1;
 				guardarParticion(particion);
@@ -249,5 +251,32 @@ void imprimir(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_DATOS* 
 	for (int i = 0; i < ino->size_fichero; i++)
 		printf("%c", bloques[ino->i_nbloque[i / SIZE_BLOQUE]].dato[i % SIZE_BLOQUE]);
 	printf("\n");
+}
+
+// Libera inodo, bloques y entrada del directorio. Los datos no se borran
+void borrar(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_BYTE_MAPS* mapas,
+            EXT_SIMPLE_SUPERBLOCK* sb, char* nombre){
+
+	int pos = buscaFich(directorio, nombre);
+
+	if (pos == -1){
+		printf("ERROR: Fichero %s no encontrado\n", nombre);
+		return;
+	}
+	int ninodo = directorio[pos].dir_inodo;
+	EXT_SIMPLE_INODE* ino = &inodos[ninodo];
+
+	for (int j = 0; j < MAX_NUMS_BLOQUE_INODO; j++){
+		if (ino->i_nbloque[j] != NULL_BLOQUE){
+			mapas->bmap_bloques[ino->i_nbloque[j]] = 0;
+			sb->s_free_blocks_count++;
+		}
+		ino->i_nbloque[j] = NULL_BLOQUE;
+	}
+	ino->size_fichero = 0;
+	mapas->bmap_inodos[ninodo] = 0;
+	sb->s_free_inodes_count++;
+	strcpy(directorio[pos].dir_nfich, "");
+	directorio[pos].dir_inodo = NULL_INODO;
 }
 
