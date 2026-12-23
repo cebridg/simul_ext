@@ -250,7 +250,7 @@ void imprimir(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_DATOS* 
 		return;
 	}
 	EXT_SIMPLE_INODE* ino = &inodos[directorio[pos].dir_inodo];
-	for (int i = 0; i < ino->size_fichero; i++)
+	for (int i = 0; i < (int)ino->size_fichero; i++)
 		printf("%c", bloques[ino->i_nbloque[i / SIZE_BLOQUE]].dato[i % SIZE_BLOQUE]);
 	printf("\n");
 }
@@ -303,6 +303,13 @@ void copiar(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_BYTE_MAPS
 		return;
 	}
 
+	int entrada = 1;
+	while (entrada < MAX_FICHEROS && directorio[entrada].dir_inodo != NULL_INODO) entrada++;	// Primera vacante
+	if (entrada == MAX_FICHEROS){
+		printf("ERROR: El directorio esta lleno\n");
+		return;
+	}
+
 	int ninodo = 3;
 	while (mapas->bmap_inodos[ninodo] == 1) ninodo++;		// Primer inodo libre
 	mapas->bmap_inodos[ninodo] = 1;
@@ -322,8 +329,6 @@ void copiar(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_BYTE_MAPS
 		dest->i_nbloque[j] = b;
 	}
 
-	int entrada = 1;
-	while (directorio[entrada].dir_inodo != NULL_INODO) entrada++;	// Primera vacante
 	strncpy(directorio[entrada].dir_nfich, destino, LEN_NFICH - 1);
 	directorio[entrada].dir_nfich[LEN_NFICH - 1] = '\0';
 	directorio[entrada].dir_inodo = ninodo;
