@@ -50,8 +50,9 @@ int main(){
 	EXT_DATOS*             bloques    = (EXT_DATOS*) particion;
 	EXT_SIMPLE_SUPERBLOCK* sb         = (EXT_SIMPLE_SUPERBLOCK*) &bloques[0];
 	EXT_BYTE_MAPS*         mapas      = (EXT_BYTE_MAPS*) &bloques[1];
-	EXT_SIMPLE_INODE*      inodos     = ((EXT_BLQ_INODOS*) &bloques[2])->blq_inodos;
+	EXT_BLQ_INODOS*        blqInodos  = (EXT_BLQ_INODOS*) &bloques[2];
 	EXT_ENTRADA_DIR*       directorio = (EXT_ENTRADA_DIR*) &bloques[3];
+	EXT_SIMPLE_INODE*      inodos     = blqInodos->blq_inodos;
 
 	int salir = 0;
 
@@ -63,11 +64,15 @@ int main(){
 			break;
 		}
 
-		char* orden = strtok(linea, " \t\r");
-		char* arg1  = strtok(NULL, " \t\r");
-		char* arg2  = strtok(NULL, " \t\r");
-		char* extra = strtok(NULL, " \t\r");
-		int nargs = (arg1 != NULL) + (arg2 != NULL) + (extra != NULL);
+		char* orden = strtok(linea, " ");
+		char* arg1  = strtok(NULL, " ");
+		char* arg2  = strtok(NULL, " ");
+		char* extra = strtok(NULL, " ");
+
+		int nargs = 0;									// Cuantos argumentos se han escrito
+		if (arg1 != NULL) nargs++;
+		if (arg2 != NULL) nargs++;
+		if (extra != NULL) nargs++;
 
 		if (orden != NULL){
 			pasarAMinusculas(orden);					// Copy = copy
@@ -163,19 +168,23 @@ void pasarAMinusculas(char* cadena){
 
 	for (int i = 0; cadena[i] != '\0'; i++)
 		if (cadena[i] >= 'A' && cadena[i] <= 'Z')
-			cadena[i] = cadena[i] + ('a' - 'A');
+			cadena[i] = cadena[i] + 32;
 }
 
-// Comprueba que el comando existe y lleva el numero de argumentos correcto
+// Devuelve 1 si el comando existe y lleva el numero de argumentos correcto
 int comandoValido(char* orden, int nargs){
+
+	int necesarios = -1;								// -1: el comando no existe
 
 	if (strcmp(orden, "info") == 0 || strcmp(orden, "bytemaps") == 0 ||
 	    strcmp(orden, "dir") == 0  || strcmp(orden, "salir") == 0)
-		return nargs == 0;
+		necesarios = 0;
 	if (strcmp(orden, "imprimir") == 0 || strcmp(orden, "remove") == 0)
-		return nargs == 1;
+		necesarios = 1;
 	if (strcmp(orden, "rename") == 0 || strcmp(orden, "copy") == 0)
-		return nargs == 2;
+		necesarios = 2;
+
+	if (necesarios == nargs) return 1;
 	return 0;
 }
 
@@ -215,11 +224,11 @@ void dir(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos){
 	for (int i = 1; i < MAX_FICHEROS; i++){
 		if (directorio[i].dir_inodo == NULL_INODO) continue;
 
-		EXT_SIMPLE_INODE* ino = &inodos[directorio[i].dir_inodo];
-		printf("%-16s tamaño:%-8d inodo:%-2d bloques:", directorio[i].dir_nfich,
-		       ino->size_fichero, directorio[i].dir_inodo);
-		for (int j = 0; j < MAX_NUMS_BLOQUE_INODO && ino->i_nbloque[j] != NULL_BLOQUE; j++)
-			printf(" %d", ino->i_nbloque[j]);
+		int ninodo = directorio[i].dir_inodo;
+		printf("%-16s tamaño:%-8d inodo:%d bloques:", directorio[i].dir_nfich,
+		       inodos[ninodo].size_fichero, ninodo);
+		for (int j = 0; j < MAX_NUMS_BLOQUE_INODO && inodos[ninodo].i_nbloque[j] != NULL_BLOQUE; j++)
+			printf(" %d", inodos[ninodo].i_nbloque[j]);
 		printf("\n");
 	}
 }
@@ -249,10 +258,14 @@ void imprimir(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_DATOS* 
 		printf("ERROR: Fichero %s no encontrado\n", nombre);
 		return;
 	}
-	EXT_SIMPLE_INODE* ino = &inodos[directorio[pos].dir_inodo];
-	for (int i = 0; i < (int)ino->size_fichero; i++)
-		printf("%c", bloques[ino->i_nbloque[i / SIZE_BLOQUE]].dato[i % SIZE_BLOQUE]);
-	printf("\n");
+	int ninodo = directorio[pos].dir_inodo;
+	char letra = '\n';
+
+	for (int i = 0; i < inodos[ninodo].size_fichero; i++){
+		letra = bloques[inodos[ninodo].i_nbloque[i / SIZE_BLOQUE]].dato[i % SIZE_BLOQUE];
+		printf("%c", letra);
+	}
+	if (letra != '\n') printf("\n");					// El prompt siempre en una linea nueva
 }
 
 // Libera inodo, bloques y entrada del directorio. Los datos no se borran
@@ -266,16 +279,15 @@ void borrar(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_BYTE_MAPS
 		return;
 	}
 	int ninodo = directorio[pos].dir_inodo;
-	EXT_SIMPLE_INODE* ino = &inodos[ninodo];
 
 	for (int j = 0; j < MAX_NUMS_BLOQUE_INODO; j++){
-		if (ino->i_nbloque[j] != NULL_BLOQUE){
-			mapas->bmap_bloques[ino->i_nbloque[j]] = 0;
+		if (inodos[ninodo].i_nbloque[j] != NULL_BLOQUE){
+			mapas->bmap_bloques[inodos[ninodo].i_nbloque[j]] = 0;
 			sb->s_free_blocks_count++;
 		}
-		ino->i_nbloque[j] = NULL_BLOQUE;
+		inodos[ninodo].i_nbloque[j] = NULL_BLOQUE;
 	}
-	ino->size_fichero = 0;
+	inodos[ninodo].size_fichero = 0;
 	mapas->bmap_inodos[ninodo] = 0;
 	sb->s_free_inodes_count++;
 	strcpy(directorio[pos].dir_nfich, "");
@@ -296,9 +308,13 @@ void copiar(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_BYTE_MAPS
 		printf("ERROR: El fichero %s ya existe\n", destino);
 		return;
 	}
-	EXT_SIMPLE_INODE* orig = &inodos[directorio[pos].dir_inodo];
-	if (sb->s_free_inodes_count == 0 ||
-	    sb->s_free_blocks_count < (orig->size_fichero + SIZE_BLOQUE - 1) / SIZE_BLOQUE){
+
+	int norig = directorio[pos].dir_inodo;
+	int nbloques = 0;									// Bloques que ocupa el original
+	for (int j = 0; j < MAX_NUMS_BLOQUE_INODO; j++)
+		if (inodos[norig].i_nbloque[j] != NULL_BLOQUE) nbloques++;
+
+	if (sb->s_free_inodes_count == 0 || sb->s_free_blocks_count < nbloques){
 		printf("ERROR: No hay espacio libre para copiar %s\n", origen);
 		return;
 	}
@@ -314,19 +330,18 @@ void copiar(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_BYTE_MAPS
 	while (mapas->bmap_inodos[ninodo] == 1) ninodo++;		// Primer inodo libre
 	mapas->bmap_inodos[ninodo] = 1;
 	sb->s_free_inodes_count--;
-	EXT_SIMPLE_INODE* dest = &inodos[ninodo];
-	dest->size_fichero = orig->size_fichero;
+	inodos[ninodo].size_fichero = inodos[norig].size_fichero;
 
 	for (int j = 0; j < MAX_NUMS_BLOQUE_INODO; j++){
-		dest->i_nbloque[j] = NULL_BLOQUE;
-		if (orig->i_nbloque[j] == NULL_BLOQUE) continue;
+		inodos[ninodo].i_nbloque[j] = NULL_BLOQUE;
+		if (inodos[norig].i_nbloque[j] == NULL_BLOQUE) continue;
 
 		int b = PRIM_BLOQUE_DATOS;
 		while (mapas->bmap_bloques[b] == 1) b++;				// Primer bloque libre
-		bloques[b] = bloques[orig->i_nbloque[j]];				// Copia los 512 bytes
+		bloques[b] = bloques[inodos[norig].i_nbloque[j]];		// Copia los 512 bytes
 		mapas->bmap_bloques[b] = 1;
 		sb->s_free_blocks_count--;
-		dest->i_nbloque[j] = b;
+		inodos[ninodo].i_nbloque[j] = b;
 	}
 
 	strncpy(directorio[entrada].dir_nfich, destino, LEN_NFICH - 1);
