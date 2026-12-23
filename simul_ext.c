@@ -88,6 +88,8 @@ int main(){
 					renombrar(directorio, arg1, arg2);
 				else if (strcmp(orden, "remove") == 0)
 					borrar(directorio, inodos, mapas, sb, arg1);
+				else if (strcmp(orden, "copy") == 0)
+					copiar(directorio, inodos, mapas, sb, bloques, arg1, arg2);
 				else if (strcmp(orden, "salir") == 0)
 					salir = 1;
 				guardarParticion(particion);
@@ -280,3 +282,49 @@ void borrar(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_BYTE_MAPS
 	directorio[pos].dir_inodo = NULL_INODO;
 }
 
+// Copia el fichero en el primer inodo libre y en los primeros bloques libres
+void copiar(EXT_ENTRADA_DIR* directorio, EXT_SIMPLE_INODE* inodos, EXT_BYTE_MAPS* mapas,
+            EXT_SIMPLE_SUPERBLOCK* sb, EXT_DATOS* bloques, char* origen, char* destino){
+
+	int pos = buscaFich(directorio, origen);
+
+	if (pos == -1){
+		printf("ERROR: Fichero %s no encontrado\n", origen);
+		return;
+	}
+	if (buscaFich(directorio, destino) != -1){
+		printf("ERROR: El fichero %s ya existe\n", destino);
+		return;
+	}
+	EXT_SIMPLE_INODE* orig = &inodos[directorio[pos].dir_inodo];
+	if (sb->s_free_inodes_count == 0 ||
+	    sb->s_free_blocks_count < (orig->size_fichero + SIZE_BLOQUE - 1) / SIZE_BLOQUE){
+		printf("ERROR: No hay espacio libre para copiar %s\n", origen);
+		return;
+	}
+
+	int ninodo = 3;
+	while (mapas->bmap_inodos[ninodo] == 1) ninodo++;		// Primer inodo libre
+	mapas->bmap_inodos[ninodo] = 1;
+	sb->s_free_inodes_count--;
+	EXT_SIMPLE_INODE* dest = &inodos[ninodo];
+	dest->size_fichero = orig->size_fichero;
+
+	for (int j = 0; j < MAX_NUMS_BLOQUE_INODO; j++){
+		dest->i_nbloque[j] = NULL_BLOQUE;
+		if (orig->i_nbloque[j] == NULL_BLOQUE) continue;
+
+		int b = PRIM_BLOQUE_DATOS;
+		while (mapas->bmap_bloques[b] == 1) b++;				// Primer bloque libre
+		bloques[b] = bloques[orig->i_nbloque[j]];				// Copia los 512 bytes
+		mapas->bmap_bloques[b] = 1;
+		sb->s_free_blocks_count--;
+		dest->i_nbloque[j] = b;
+	}
+
+	int entrada = 1;
+	while (directorio[entrada].dir_inodo != NULL_INODO) entrada++;	// Primera vacante
+	strncpy(directorio[entrada].dir_nfich, destino, LEN_NFICH - 1);
+	directorio[entrada].dir_nfich[LEN_NFICH - 1] = '\0';
+	directorio[entrada].dir_inodo = ninodo;
+}
