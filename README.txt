@@ -3,7 +3,7 @@ Proyecto: simulador de sistema de ficheros tipo ext (simul_ext.c)
 
 Integrantes:
   - Diego Cebrián García
-  - Cristina Angulo
+  - Cristina Angulo de la Iglesia
 
 Compilación:
   gcc -Wall -o simul_ext simul_ext.c
